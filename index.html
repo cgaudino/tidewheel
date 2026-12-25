@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Tidewheel</title>
+<meta name="description" content="Sail a small cargo ship around an ocean on the inside of a cylinder. A game that runs in the browser.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#2b5a72">
+<style>
+  html, body { margin: 0; height: 100%; background: #2b5a72; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body { font: 18px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; color: #fbf3e2; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  #cover { position: fixed; inset: 0; background: #2b5a72 url(cover.jpg) center / cover; transition: opacity 1.2s; }
+  #cover.gone { opacity: 0; pointer-events: none; }
+  #status { position: absolute; left: 0; right: 0; bottom: max(9vh, 28px); text-align: center; text-shadow: 0 1px 10px #0b2334, 0 1px 2px #0b2334cc; }
+  #bar { width: min(280px, 60vw); height: 4px; margin: 12px auto 0; border-radius: 2px; background: #fbf3e255; overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; background: #fbf3e2; border-radius: 2px; transition: width .25s; }
+  .card { position: fixed; inset: 0; display: none; place-items: center; padding: 24px; background: #0d172e6b; }
+  .card.on { display: grid; }
+  .card > div { max-width: 30em; padding: 26px 32px; border-radius: 16px; background: #fbf3e2; color: #332933; box-shadow: 0 10px 40px #0b233466; }
+  .card h1 { margin: 0 0 6px; font-size: 27px; line-height: 1.2; }
+  .card p { margin: 8px 0 0; }
+  #detail { font: 12px/1.45 ui-monospace, Menlo, monospace; color: #736367; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  @media (orientation: portrait) and (hover: none) and (pointer: coarse) { #turn { display: grid; } }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Tidewheel, a sailing game"></canvas>
+<div id="cover"><div id="status"><span id="what" role="status">Fetching the sea</span><div id="bar"><i></i></div></div></div>
+<div id="turn" class="card"><div><h1>Turn your phone sideways</h1><p>The sea needs a wide view.</p></div></div>
+<div id="fail" class="card" role="alert"><div><h1></h1><p id="why"></p><p id="detail"></p></div></div>
+<script>
+  const $ = id => document.getElementById(id), canvas = $('canvas');
+  const progress = (what, k) => { if (what) $('what').textContent = what; $('bar').firstChild.style.width = 100 * k + '%'; };
+  const fail = (title, why, detail) => { if ($('fail').classList.contains('on')) return; $('fail').querySelector('h1').textContent = title; $('why').textContent = why; $('detail').textContent = detail || ''; $('fail').classList.add('on'); };
+  const broke = d => fail('The ship ran aground', 'Something went wrong. Reloading the page may help, and your saved voyage is kept.', d);
+  var Module = {
+    canvas,
+    arguments: new URLSearchParams(location.search).getAll('arg'),
+    print: console.log, printErr: console.warn,
+    setStatus(s) { const m = /\((\d+)\/(\d+)\)/.exec(s || ''); if (m) progress('', 0.6 * m[1] / m[2]); },
+    twProgress(what, k) { if (k >= 1) { $('cover').classList.add('gone'); canvas.focus(); document.body.dataset.ready = 1; } else progress(what, 0.6 + 0.4 * k); },
+    twFail: broke, onAbort: d => broke(String(d)),
+    twLockLost: false,
+  };
+  let locked = false;
+  document.addEventListener('pointerlockchange', () => { const now = !!document.pointerLockElement; if (locked && !now) Module.twLockLost = true; locked = now; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('error', e => { if (e.error) broke(e.error.stack || e.message); });
+  addEventListener('unhandledrejection', e => { if (!(e.reason instanceof DOMException)) broke(String(e.reason && e.reason.stack || e.reason)); });   // a refused mouse lock is normal, not a wreck
+  (async () => {
+    const gpu = navigator.gpu && await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null);
+    if (!gpu) return fail('This browser can’t run Tidewheel yet', 'The game needs WebGPU. A current version of Chrome, Edge or Safari should do it.',
+      navigator.gpu ? 'WebGPU is present, but no graphics adapter was offered.' : 'navigator.gpu is missing.');
+    const s = document.createElement('script'); s.src = 'tidewheel.js'; s.onerror = () => broke('tidewheel.js did not load'); document.body.append(s);
+  })();
+</script>
+</body>
+</html>
